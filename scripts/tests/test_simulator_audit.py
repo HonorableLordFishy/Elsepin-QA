@@ -1,0 +1,107 @@
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import screen_audit as screens
+import simulator_readback as probe
+from validation_startup import failed_before_tests
+
+
+class AuditTests(unittest.TestCase):
+    def test_boot_retry_never_masks_tests(self):
+        error = "Runner failed to initialize for UI testing. Timed out waiting for AX loaded notification"
+        self.assertTrue(failed_before_tests(error))
+        self.assertFalse(failed_before_tests("Test Case 'example' started\n" + error))
+        self.assertFalse(failed_before_tests("Test Suite 'All tests' started\n" + error))
+        self.assertFalse(failed_before_tests("A test timed out"))
+
+    def test_only_an_unconnected_ui_runner_can_retry_after_a_bootstrap_kill(self):
+        error = ("ElsepinValidationUITests-Runner (47809) encountered an error "
+                 "(Early unexpected exit, operation never finished bootstrapping "
+                 "- no restart will be attempted. (Underlying Error: Test crashed "
+                 "with signal kill before establishing connection.))")
+        self.assertTrue(failed_before_tests(error))
+        self.assertFalse(failed_before_tests(error.replace("UITests-Runner", "App")))
+        self.assertFalse(failed_before_tests(error.replace("signal kill", "signal abort")))
+        self.assertFalse(failed_before_tests("Test Suite 'UI' started.\n" + error))
+        self.assertFalse(failed_before_tests("Test Case 'example' failed.\n" + error))
+
+    def test_screen_selections_resolve_once(self):
+        methods = [case for group in screens.JOURNEYS for case in screens.selection(group)]
+        self.assertEqual(len(methods), len(set(methods)))
+        self.assertFalse(any("LargestText" in case for case in methods))
+
+    def test_compiled_out_selection_and_final_failure_are_reported(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "selected-tests.txt").write_text("DoctorUITests/testPair\n")
+            log = root / "ui-tests.log"
+            case = "Test Case '-[ElsepinValidationUITests.DoctorUITests testPair]' "
+            log.write_text(case + "started (Iteration 1 of 2).\n")
+            with self.assertRaisesRegex(ValueError, "No XCTest result"):
+                screens.check_results(root)
+            log.write_text(case + "failed (3 seconds).\n")
+            with self.assertRaisesRegex(ValueError, "Last attempt failed"):
+                screens.check_results(root)
+            log.write_text(log.read_text() + case + "passed (3 seconds).\n")
+            screens.check_results(root)
+
+    def test_timeout_retains_finished_attempts_and_marks_interrupted_retry(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            one, two, three = ("DoctorUITests/test" + suffix for suffix in ["One", "Two", "Three"])
+            (root / "selected-tests.txt").write_text("\n".join([one, two, three]))
+            self.assertEqual(screens.attempts(root), {one: [], two: [], three: []})
+            prefix = "Test Case '-[ElsepinValidationUITests.DoctorUITests test"
+            (root / "ui-tests.log").write_text("\n".join(prefix + result for result in [
+                "One]' started", "One]' failed", "One]' started", "One]' passed",
+                "Two]' started", "Two]' failed", "Two]' started"
+            ]))
+            self.assertEqual(screens.attempts(root), {one: ["failed", "passed"], two: ["failed", "incomplete"], three: []})
+            with self.assertRaisesRegex(ValueError, "No XCTest result"):
+                screens.check_results(root)
+
+    def test_only_known_source_sites_are_collected(self):
+        key, site = next(iter(screens.sites().items()))
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / key).touch()
+            (root / "unknown").touch()
+            self.assertEqual(screens.report(root)["mounted"], [site])
+
+    def test_implicit_or_invalid_simulator_rejected(self):
+        for target in ["booted", "", "all", "0" * 36]:
+            with self.assertRaises(ValueError):
+                probe.audit(target, Path("."))
+
+    def test_ordered_readback(self):
+        calls, events = [], []
+        with patch.object(probe, "simctl", side_effect=lambda *a, **kw: calls.append(a)), \
+             patch.object(probe, "wait_for", side_effect=lambda _, m, s: calls.append(m)):
+            probe.location("sim", Path("."), events)
+        self.assertEqual(calls[2:], ["set-0", ("location", "sim", "set", probe.POINTS[0]),
+                                    "received-0", "set-1", ("location", "sim", "set", probe.POINTS[1]),
+                                    "received-1", "stopped", ("location", "sim", "clear")])
+        self.assertEqual(len(events), 4)
+
+    def test_failure_still_clears_without_false_pass(self):
+        events = []
+        with patch.object(probe, "simctl") as command, \
+             patch.object(probe, "wait_for", side_effect=[None, TimeoutError()]):
+            with self.assertRaises(TimeoutError):
+                probe.location("sim", Path("."), events)
+        command.assert_called_with("location", "sim", "clear")
+        self.assertEqual(len(events), 1)
+
+    def test_missing_and_duplicate_screens_fail(self):
+        with TemporaryDirectory() as temp, patch.object(probe, "EXPECTED", {"a", "b"}):
+            root = Path(temp)
+            (root / "a.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"x" * 6000)
+            with self.assertRaisesRegex(RuntimeError, "Missing"):
+                probe.verify_catalog(root)
+            (root / "b.png").write_bytes((root / "a.png").read_bytes())
+            with self.assertRaisesRegex(RuntimeError, "Duplicate"):
+                probe.verify_catalog(root)
