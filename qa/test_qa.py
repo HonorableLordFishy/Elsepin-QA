@@ -72,12 +72,23 @@ class QATests(unittest.TestCase):
         self.assertIn('&lt;test&gt;',report)
         self.assertIn('Missing screen evidence',report)
 
+    def test_run_metadata_uses_the_workflow_path(self):
+        data = dict(head_sha='abc',head_branch='qa/fix-18',status='completed',
+                    conclusion='success',display_title='Validate Elsepin · qa-pan',
+                    html_url='https://github.com/N3moStudio/Elsepin-QA',run_attempt=2,
+                    path='.github/workflows/validate-native.yml')
+        with patch.object(collect.subprocess,'check_output',return_value=json.dumps(data)) as command:
+            info = collect.run_info(123)
+        self.assertEqual(info['attempt'],2)
+        self.assertEqual(info['path'],data['path'])
+        self.assertEqual(command.call_args.args[0],['gh','api','repos/N3moStudio/Elsepin-QA/actions/runs/123'])
+
     def test_missing_artifacts_leave_all_18_unverified(self):
-        info = dict(workflowName='Validate Elsepin (no IPA)',status='completed',attempt=1,
+        info = dict(path='.github/workflows/validate-native.yml',status='completed',attempt=1,
                     displayTitle='Validate Elsepin · qa-18',headSha='abc',headBranch='qa/fix-18',
                     conclusion='failure',url='https://github.com/N3moStudio/Elsepin-QA')
         with patch.object(collect,'CACHE',self.folder),patch.object(collect,'run_info',return_value=info), \
-             patch.object(collect,'download',return_value=False):
+             patch.object(collect,'download',return_value=False), patch('builtins.print'):
             self.assertEqual(collect.fetch(123,False,None),1)
         rows = (self.folder/'123-1/summary.csv').read_text().splitlines()[1:]
         self.assertEqual(len(rows),18)

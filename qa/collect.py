@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 from cases import ROOT, groups
 sys.path.insert(0, str(ROOT/'scripts'))
@@ -15,9 +16,13 @@ CACHE = ROOT/'.build/qa'
 
 
 def run_info(run):
-    fields = 'headSha,headBranch,status,conclusion,displayTitle,url,attempt,workflowName'
-    return json.loads(subprocess.check_output(
-        ['gh','run','view',str(run),'-R',REPO,'--json',fields], text=True, timeout=90))
+    # Older gh versions do not expose run_attempt in gh run view.
+    data = json.loads(subprocess.check_output(
+        ['gh', 'api', f'repos/{REPO}/actions/runs/{int(run)}'], timeout=90))
+    return dict(headSha=data['head_sha'], headBranch=data['head_branch'],
+                status=data['status'], conclusion=data['conclusion'],
+                displayTitle=data['display_title'], url=data['html_url'],
+                attempt=data['run_attempt'], path=data['path'])
 
 
 def download(run, artifact, dest):
@@ -60,11 +65,11 @@ def summarize(folder, expected, previous=None):
 
 def fetch(run, wait, previous):
     info = run_info(run)
-    if info['workflowName'] != 'Validate Elsepin (no IPA)':
+    if info['path'] != '.github/workflows/validate-native.yml':
         raise ValueError('Choose a native QA run')
-    if info['status'] != 'completed' and wait:
-        subprocess.run(['gh','run','watch',str(run),'-R',REPO,'--interval','90'],
-                       stdout=subprocess.DEVNULL, timeout=14400)
+    deadline = time.monotonic() + 14400
+    while info['status'] != 'completed' and wait and time.monotonic() < deadline:
+        time.sleep(90)
         info = run_info(run)
     if info['status'] != 'completed':
         raise ValueError('Run still open. Use --wait or return after completion.')
