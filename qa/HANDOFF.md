@@ -6,7 +6,7 @@
 - QA repository: `N3moStudio/Elsepin-QA` only (`origin`).
 - Branch: `qa/fix-18` only. Never `main`. No merge, deploy, signing, secret or case-list change.
 - QA base commit before this fix batch: `2fd324c450b1475cbda860c019fcd942dba3fbe6` (clean tree).
-- Fix commit: the commit that adds this handoff on `qa/fix-18`; its parent is `2fd324c450b1475cbda860c019fcd942dba3fbe6`. Exact fix SHA and push status are recorded in the chat reply because the handoff cannot contain its own commit hash.
+- Fix commit: `10d420f6e4fd0ea1968bf2ac182946028fe54cee` on `qa/fix-18`; its parent is `2fd324c450b1475cbda860c019fcd942dba3fbe6`. This handoff SHA update is the following commit on `qa/fix-18`; push status is recorded in the chat reply.
 - Original public source revisions used by the historical runs: `e75e3b17bd88e4a360f1567f121f7f6630dcf7f7`, `02fa94b6f8a972b5a9948f2c80c25b1079a2314c`, `694199d2f2b338f5e2f29c15b17dc4910bff0ba6`. The QA snapshot matches original `e75e3b1` for the inspected test/UI files.
 - Initial QA state from `49dc85319b5c33fefc69de608d5d8d68e4f0450d`: 208 passed, 18 failed, 2 iOS 27 cases skipped in historical records. The 18 rows in `qa/failures.csv` are observations, not 18 confirmed product defects.
 
