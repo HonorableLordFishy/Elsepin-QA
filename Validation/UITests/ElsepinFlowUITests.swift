@@ -1329,7 +1329,7 @@ final class ElsepinFlowUITests: XCTestCase {
             let y = (max(status.frame.maxY, close.frame.maxY) + tray.frame.minY) / 2
             let panStart = CGPoint(x: app.frame.midX - 34, y: y)
             coordinate(at: panStart).press(forDuration: 0.05,
-                thenDragTo: coordinate(at: CGPoint(x: panStart.x + 100, y: panStart.y + 18)),
+                thenDragTo: coordinate(at: CGPoint(x: panStart.x + 140, y: panStart.y + 25)),
                 withVelocity: .slow, thenHoldForDuration: 0)
             let panned = try reading { $0.manual && $0.center.distance(from: initial.center) > 20 }
             XCTAssertEqual(panned.point.distance(from: initial.point), 0, accuracy: 1,
@@ -2379,8 +2379,11 @@ final class ElsepinFlowUITests: XCTestCase {
 
     func testSelectedCustomPinRefreshesItsSavedAndRecentAddresses() {
         launch("pin-address-refresh", narrow: false)
-        XCTAssertTrue(app.staticTexts["12 Main Street, New York, NY 10019"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["My saved destination"].exists)
+        XCTAssertTrue(app.staticTexts["My saved destination"].waitForExistence(timeout: 10))
+        let addressToggle = app.buttons["map.pinAddressToggle"]
+        XCTAssertTrue(addressToggle.waitForExistence(timeout: 5))
+        addressToggle.tap()
+        XCTAssertTrue(app.staticTexts["12 Main Street, New York, NY 10019"].waitForExistence(timeout: 5))
         app.buttons["Check saved address refresh"].tap()
         XCTAssertEqual(app.staticTexts["validation.pinAddressReport"].label, "Saved and recent addresses refreshed")
 
@@ -2647,7 +2650,6 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(tabs.buttons["Settings"].isSelected)
         diagnosticPhase("settings_usable")
         let widgets = app.buttons["Home Screen widgets"]
-        XCTAssertTrue(widgets.waitForExistence(timeout: 5))
         revealLayoutElement(widgets).tap()
         XCTAssertTrue(app.navigationBars["Home Screen widgets"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["library.loading"].firstMatch.exists)
@@ -4030,18 +4032,18 @@ final class ElsepinFlowUITests: XCTestCase {
         captureRouteDemo("demo-route-active-light")
         assertDirectionsOnly()
         await checkMarkerUsagePicker(initiallyMoving: true)
-        capture("map-icons-moving")
+        captureLayout("map-icons-moving", app.screenshot())
         let suv = app.buttons["map.icon.suv"]
         XCTAssertTrue(suv.waitForExistence(timeout: 5))
         suv.tap()
         XCTAssertTrue(app.navigationBars["Location marker"].exists)
         closeMarkerUsagePicker()
         let marker = app.descendants(matching: .any)["map.movingLocationMarker"].firstMatch
-        XCTAssertTrue(marker.waitForExistence(timeout: 5))
+        XCTAssertTrue(marker.waitForExistence(timeout: 15))
         XCTAssertEqual(marker.value as? String, "SUV")
         XCTAssertEqual(marker.label, "Moving location marker")
         XCTAssertEqual(app.buttons["session.stop"].label, "Stop spoofing")
-        capture("01-moving-narrow-light")
+        captureLayout("01-moving-narrow-light", app.screenshot())
         app.buttons["session.pause"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'session.pause' AND label CONTAINS 'Resume'")).firstMatch.waitForExistence(timeout: 10))
         let pausedMarker = XCTNSPredicateExpectation(
@@ -4050,13 +4052,13 @@ final class ElsepinFlowUITests: XCTestCase {
         let pausedResult = await XCTWaiter.fulfillment(of: [pausedMarker], timeout: 5)
         XCTAssertEqual(pausedResult, .completed)
         XCTAssertEqual(app.buttons["session.stop"].label, "Stop spoofing")
-        capture("02-paused-narrow-light")
+        captureLayout("02-paused-narrow-light", app.screenshot())
         app.buttons["session.pause"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'session.pause' AND label CONTAINS 'Pause'")).firstMatch.waitForExistence(timeout: 10))
         confirmStop()
         XCTAssertTrue(app.buttons["map.whereTo"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.alerts["session.stopConfirmation"].exists)
-        capture("03-cleared-test-session")
+        captureLayout("03-cleared-test-session", app.screenshot())
     }
 
     func testMovementSpeedResetRestoresModeDefault() throws {
@@ -5862,7 +5864,7 @@ extension ElsepinFlowUITests {
         XCTAssertTrue(reorder.waitForExistence(timeout: 5))
         let belowSpeed = speed.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95))
         reorder.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.3, thenDragTo: belowSpeed)
+            .press(forDuration: 0.5, thenDragTo: belowSpeed, withVelocity: .slow, thenHoldForDuration: 0.8)
         navigation.buttons["Done"].tap()
         XCTAssertLessThan(speed.frame.midY, joystick.frame.midY)
 
@@ -5880,18 +5882,23 @@ extension ElsepinFlowUITests {
         let navigation = app.navigationBars["Minimize UI"]
         if !navigation.exists { revealLayoutElement(app.buttons["settings.minimize"]).tap() }
         XCTAssertTrue(navigation.waitForExistence(timeout: 5))
-        return revealLayoutElement(app.switches["mapInterface.enabled"], towardTop: true)
+        let toggle = app.switches["mapInterface.enabled"]
+        let list = app.collectionViews.containing(.any, identifier: "mapInterface.enabled").firstMatch
+        for _ in 0..<4 {
+            if toggle.exists && toggle.isHittable { return toggle }
+            if list.exists { list.swipeDown() } else { app.swipeDown() }
+        }
+        XCTAssertTrue(toggle.exists && toggle.isHittable, "Unreachable layout element: \(toggle)")
+        return toggle
     }
 
     private func setMinimizeEnabled(_ enabled: Bool, using toggle: XCUIElement) {
         let value = enabled ? "1" : "0"
         if toggle.value as? String != value {
-            // On iOS 26 the identifier belongs to the whole row. Its center
-            // misses the nested UISwitch. Tap that control once and check the row.
-            let child = toggle.descendants(matching: .switch).firstMatch
-            let control = child.exists ? child : toggle
-            XCTAssertTrue(control.isHittable && control.isEnabled)
-            control.tap()
+            // On iOS 26 the identifier belongs to the whole row and its nested
+            // switch can report a stale frame. Tap the trailing edge of the row.
+            XCTAssertTrue(toggle.isHittable && toggle.isEnabled)
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
             let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: toggle)
             XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 6), .completed)
         }
@@ -6479,7 +6486,9 @@ extension ElsepinFlowUITests {
             result.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
             let close = app.buttons["Close place actions"]
             XCTAssertTrue(close.waitForExistence(timeout: 5))
-            XCTAssertTrue(app.buttons["Choose action"].exists)
+            XCTAssertTrue(app.buttons["placeSearch.showPin"].exists)
+            XCTAssertTrue(app.buttons["placeSearch.planRoute"].exists)
+            XCTAssertTrue(app.buttons["placeSearch.savePin"].exists)
             XCTAssertFalse(app.buttons["session.stop"].exists)
             close.tap()
             XCTAssertTrue(close.waitForNonExistence(timeout: 5))

@@ -237,7 +237,9 @@ private struct SessionSafetySheet: View {
             heading("Time limit reached", icon: "progress", tint: ElsepinTheme.accent, id: "safety.pending") {
                 Text("Movement stopped. Waiting for your iPhone to clear the simulation.")
             }
-            Button("Hide") { dismiss() }.buttonStyle(SafetyActionStyle(tone: .neutral))
+            HStack(spacing: 8) {
+                Button("Hide") { dismiss() }.buttonStyle(SafetyActionStyle(tone: .neutral))
+            }
         } else if session.clearUnconfirmed {
             heading("Location may still be simulated", icon: "exclamationmark.triangle",
                     tint: ElsepinTheme.statusWarn, id: "safety.unconfirmed") {

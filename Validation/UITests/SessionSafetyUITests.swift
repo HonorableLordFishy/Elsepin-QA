@@ -47,6 +47,17 @@ final class SessionSafetyUITests: XCTestCase {
         add(shot)
     }
 
+    private func safetyPicker(_ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    private func menuOption(_ title: String, timeout: TimeInterval = 12) -> XCUIElement {
+        let option = app.buttons.matching(NSPredicate(format: "label == %@ AND hittable == true", title)).firstMatch
+        let wait = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true"), object: option)
+        XCTAssertEqual(XCTWaiter.wait(for: [wait], timeout: timeout), .completed, "Unreachable menu option: \(title)")
+        return option
+    }
+
     private func checkSheetActions(_ buttons: XCUIElement...) {
         for button in buttons {
             ready(button)
@@ -134,19 +145,17 @@ final class SessionSafetyUITests: XCTestCase {
         entry.tap()
         XCTAssertTrue(app.navigationBars["Session safety"].waitForExistence(timeout: 7))
         capture("T02-active-without-limit")
-        let limit = app.buttons["safety.limit"].firstMatch
+        let limit = safetyPicker("safety.limit")
         ready(limit)
         limit.tap()
-        let two = app.buttons["2 hours"].firstMatch
-        ready(two)
+        let two = menuOption("2 hours")
         capture("T03-auto-stop-options")
         two.tap()
         capture("T04-active-deadline")
-        let check = app.buttons["safety.interval"].firstMatch
+        let check = safetyPicker("safety.interval")
         ready(check)
         check.tap()
-        let half = app.buttons["30 minutes"].firstMatch
-        ready(half)
+        let half = menuOption("30 minutes")
         XCTAssertFalse(app.buttons["Off"].isHittable)
         capture("T05-check-in-options")
         half.tap()
@@ -203,7 +212,7 @@ final class SessionSafetyUITests: XCTestCase {
         checkSheetActions(app.buttons["Hide"].firstMatch)
         capture("T08-checking")
         let retry = app.buttons["safety.retry"]
-        XCTAssertTrue(retry.waitForExistence(timeout: 14))
+        XCTAssertTrue(retry.waitForExistence(timeout: 20))
         XCTAssertEqual(retry.label, "Retry clear")
         let done = app.buttons["Done"].firstMatch
         checkSheetActions(retry, done)

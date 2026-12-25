@@ -188,7 +188,7 @@ enum LocationEngine {
             return .failure(.tunnelUnreachable)
         }
         if ProcessInfo.processInfo.arguments.contains("--wait-clear") {
-            try? await Task.sleep(for: .seconds(9))
+            try? await Task.sleep(for: .seconds(16))
         }
         if ProcessInfo.processInfo.arguments.contains("--fail-clear") {
             return .failure(.tunnelUnreachable)

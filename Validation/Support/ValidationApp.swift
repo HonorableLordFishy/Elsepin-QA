@@ -892,7 +892,7 @@ private struct ValidationHost: View {
                     }
                     if ValidationFixture.routeIdentityScenario,
                        ValidationFixture.scenario != "route-identity-unsaved",
-                       let trip = library.trips.first(where: { $0.name == ValidationFixture.longName }),
+                       let trip = library.trips.first(where: { $0.destinationName == ValidationFixture.longName }),
                        let route = trip.plannedRoute {
                         if session.followRoute(route, pairing: pairing, smoothing: trip.smoothMovement) {
                             session.rememberSavedTrip(trip.id, routeID: route.id)

@@ -58,9 +58,19 @@ private struct TrackingSpeedSlider: UIViewRepresentable {
 
     @MainActor final class Coordinator: NSObject {
         var owner: TrackingSpeedSlider
+        private var releaseApplied = false
         init(_ owner: TrackingSpeedSlider) { self.owner = owner }
-        @objc func changed(_ slider: UISlider) { apply(slider, phase: "change") }
-        @objc func ended(_ slider: UISlider) { apply(slider, phase: "end") }
+        @objc func changed(_ slider: UISlider) {
+            // A late valueChanged after touch-up carries no newer value than
+            // the release already applied, and must not hide the end event.
+            if releaseApplied && !slider.isTracking { return }
+            releaseApplied = false
+            apply(slider, phase: "change")
+        }
+        @objc func ended(_ slider: UISlider) {
+            releaseApplied = true
+            apply(slider, phase: "end")
+        }
         private func apply(_ slider: UISlider, phase: String) {
             let limits = owner.unit.range(for: owner.mode)
             let value: Double

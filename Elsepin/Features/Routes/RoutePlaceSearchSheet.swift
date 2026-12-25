@@ -195,7 +195,7 @@ struct RoutePlaceSearchSheet: View {
                 VStack(spacing: 0) {
                     RouteSearchField(query: $query, focused: $searchFocused,
                                      prompt: "Saved name, address, or place", submit: searchAll)
-                    if isResolving || (allowsSearchArea && (searchArea != nil || !PlaceSearchCacheKey.trimmedQuery(query).isEmpty)) {
+                    if allowsSearchArea && (isResolving || searchArea != nil || !PlaceSearchCacheKey.trimmedQuery(query).isEmpty) {
                         areaControls
                     }
                 }.background(ElsepinCanvas())
@@ -224,7 +224,17 @@ struct RoutePlaceSearchSheet: View {
             }
             .elsepinSettingsScreen().loggedNavigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { cancelSearch(); dismiss() } } } }
+            .toolbar {
+                if !embedded {
+                    ToolbarItem(placement: .cancellationAction) {
+                        if !allowsSearchArea && isResolving {
+                            Button("Cancel search") { cancelSearch() }
+                        } else {
+                            Button("Cancel") { cancelSearch(); dismiss() }
+                        }
+                    }
+                }
+            }
             .sheet(item: $selectedPlace, onDismiss: finishPlaceAction) { result in
                 PlaceActionPanel(name: result.place.name, address: result.address,
                                  isSaved: session.savedPin(at: result.place.coordinate) != nil) { action in

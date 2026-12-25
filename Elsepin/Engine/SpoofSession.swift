@@ -2370,7 +2370,17 @@ final class SpoofSession: ObservableObject {
     }
 
     private var connectionCheckInterval: TimeInterval { TimeInterval(preferences.connectionCheckSeconds) }
-    private var connectionEvidenceLifetime: TimeInterval { SessionTiming.evidenceLifetime(checkSeconds: preferences.connectionCheckSeconds) }
+    private var connectionEvidenceLifetime: TimeInterval {
+#if ELSEPIN_UI_TESTING && targetEnvironment(simulator)
+        if ValidationFixture.routeSeekResult != nil, pendingSeek != nil {
+            // The simulator route-seek fixture withholds one write until the
+            // test inspects the real camera. Keep that paused session alive
+            // while the fixture holds the pending write.
+            return max(SessionTiming.evidenceLifetime(checkSeconds: preferences.connectionCheckSeconds), 180)
+        }
+#endif
+        return SessionTiming.evidenceLifetime(checkSeconds: preferences.connectionCheckSeconds)
+    }
 
     func connectionCheckIntervalChanged() {
         // Wake promptly when a shorter interval is selected, without overlapping writes.
